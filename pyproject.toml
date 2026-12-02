@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bundle-secrets"
+version = "0.1.0"
+description = "Find hardcoded API secrets in shipped JavaScript bundles — and prove which ones the app actually uses."
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Lavish Gangwar" }]
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+bundle-secrets = "bundle_secrets.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["bundle_secrets*"]
