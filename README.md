@@ -20,7 +20,7 @@ This tool is motivated by a real finding by the author, Lavish Gangwar: a Cloudi
 
 ## Features
 
-- Fetches a target URL and discovers linked JavaScript bundles (`<script src>`, relative and absolute URLs)
+- Fetches a target URL and discovers the JavaScript it actually ships: `<script src>` and `modulepreload`/`preload as=script` links (`.js`/`.mjs`/`.cjs`), code-split chunks those bundles `import`, inline `<script>` config blocks, and each bundle's source map — scanning the pre-minification original sources embedded in `sourcesContent`, where removed secrets often still live
 - Pattern library with 12 secret types (see below)
 - Usage verification: same-bundle sink analysis (SDK init, signing functions, `Authorization` header construction, `fetch`/`axios`, crypto)
 - Confidence scoring: `CONFIRMED-IN-USE` vs `CANDIDATE`
@@ -122,7 +122,7 @@ Exit code: `0` (clean). An unreachable target exits `2` with an error on stderr.
 python -m unittest discover -s tests -v
 ```
 
-17 tests, all passing (verified 2026-12-02). Tests use only a local fixture served by Python's own `http.server` in-process — no network calls to real third-party sites. The fixture plants a Cloudinary-style secret that the fixture's own code passes to a signing call (must be `CONFIRMED-IN-USE`) and a decoy random string (must not be flagged at all).
+31 tests, all passing (verified 2026-12-17). Tests use only a local fixture served by Python's own `http.server` in-process — no network calls to real third-party sites. The fixture plants a Cloudinary-style secret that the fixture's own code passes to a signing call (must be `CONFIRMED-IN-USE`) and a decoy random string (must not be flagged at all).
 
 ## Scope and limitations
 
@@ -130,6 +130,7 @@ python -m unittest discover -s tests -v
 - **No authenticated calls, ever.** A found secret is never used to call an API, log in, or test whether it works. Verification is purely static analysis of the same bundle.
 - **Static usage check, not proof of exploitability.** `CONFIRMED-IN-USE` means the app's own code passes the value to a sink — strong evidence the secret is live, not proof that it grants access. Confirm impact responsibly and report through the vendor's disclosure channel.
 - **Pattern-based, not exhaustive.** Obfuscated, split, or dynamically constructed secrets can be missed; minified bundles still work, but heavily transformed code may hide usage. False positives are possible for generic assignments — treat `CANDIDATE` findings as leads, not verdicts.
+- **Chunk discovery is static.** Imported chunks are found from literal `import`/`export ... from`/`import()` specifiers in fetched bundles (breadth-first, capped by `--max-bundles`); runtime-constructed chunk URLs are missed. Source maps are followed only when the bundle declares `sourceMappingURL` (external or inline `data:` URI).
 - **Only use on targets you are authorized to test** (your own sites, or programs with a vulnerability disclosure policy / bug bounty scope that covers this class).
 
 ## Keywords
