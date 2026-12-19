@@ -1,0 +1,10 @@
+[package]
+name = "bundle-secrets"
+version = "0.1.0"
+edition = "2021"
+description = "Find hardcoded API secrets in shipped JavaScript bundles and prove which ones the app actually uses — single binary, zero dependencies"
+license = "MIT"
+repository = "https://github.com/MrVempiree/bundle-secrets"
+authors = ["Lavish Gangwar"]
+
+[dependencies]
