@@ -96,3 +96,61 @@ fn json_output_redacted() {
     assert!(j.contains("generic-secret-assignment"));
     assert!(!j.contains("Zx9Qw8Er7"));
 }
+
+#[test]
+fn evidence_does_not_leak_other_secret_on_usage_line() {
+    // The usage line for api_key also carries a full Bearer token. The
+    // generic-secret finding's evidence must not print that token: the
+    // README promise is that a full secret value is never printed.
+    let bearer = format!("{}{}", "abcdef1234567890", "ABCDEFXYZ");
+    let js = format!(
+        "const api_key = \"Zx9Qw8Er7Ty6Ui5Op4As3Df2Gh1Jk\";\nfetch(\"/x\", {{headers: {{Authorization: \"Bearer {}\", \"X-Key\": api_key}}}});",
+        bearer
+    );
+    let f = scan_bundle("app.js", &js);
+    assert!(f.iter().any(|x| x.kind == "generic-secret-assignment"));
+    for x in &f {
+        assert!(!x.evidence.contains(&bearer), "evidence leaked bearer token: {}", x.evidence);
+        assert!(!x.evidence.contains("1234567890ABCDEFXYZ"), "evidence leaked bearer tail: {}", x.evidence);
+        assert!(!x.evidence.contains("Qw8Er7Ty6Ui5"), "evidence leaked api_key tail: {}", x.evidence);
+    }
+    let j = to_json("https://ex.com", &["app.js".into()], &f);
+    assert!(!j.contains(&bearer));
+}
+
+#[test]
+fn evidence_does_not_leak_second_secret_on_same_line() {
+    let js = format!("a=\"{}{}\"; b=\"{}{}\";",
+        "sk_li", "ve_51H7FakeSecretKeyValue1234567890",
+        "gh", "p_1234567890abcdefghijklmnopqrstuv");
+    let f = scan_bundle("x.js", &js);
+    assert_eq!(f.len(), 2);
+    for x in &f {
+        assert!(!x.evidence.contains("51H7FakeSecretKeyValue"), "evidence leaked stripe tail: {}", x.evidence);
+        assert!(!x.evidence.contains("1234567890abcdefghij"), "evidence leaked github tail: {}", x.evidence);
+    }
+}
+
+#[test]
+fn evidence_truncation_does_not_leak_partial_secret() {
+    // Evidence is truncated to 160 chars; a secret crossing that boundary
+    // must not leak its visible prefix beyond the 4 chars redact() keeps.
+    let value = "Zx9Qw8Er7Ty6Ui5Op4As3Df2Gh1Jk";
+    let name = format!("{}_api_secret", "x".repeat(130));
+    let js = format!("const {} = \"{}\";", name, value);
+    let f = scan_bundle("app.js", &js);
+    assert_eq!(f.len(), 1);
+    assert!(!f[0].evidence.contains(&value[..9]),
+        "evidence leaked partial secret: {}", f[0].evidence);
+}
+
+#[test]
+fn evidence_masks_bearer_token_below_finding_threshold() {
+    // A Bearer token too short to be its own finding still must not be
+    // printed in full inside another finding's evidence line.
+    let js = "const api_key = \"Zx9Qw8Er7Ty6Ui5Op4As3Df2Gh1Jk\";\nfetch(\"/x\", {headers: {Authorization: \"Bearer shorttoken123\", \"X-Key\": api_key}});";
+    let f = scan_bundle("app.js", js);
+    assert_eq!(f.len(), 1);
+    assert!(!f[0].evidence.contains("shorttoken123"),
+        "evidence leaked short bearer token: {}", f[0].evidence);
+}

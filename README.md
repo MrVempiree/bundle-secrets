@@ -9,7 +9,7 @@ Rust security tool by Lavish Gangwar (Cybersecurity Researcher).
 - Fetches a target URL and discovers shipped JS: `<script src>`, `modulepreload`/`preload as=script`, inline scripts, code-split `import` chunks, and source-map `sourcesContent`
 - 12 secret types: AWS access key, GCP/Firebase key, Stripe, GitHub, Slack, SendGrid, JWT, PEM private key, Cloudinary secret, Bearer token, generic high-entropy secret assignment
 - Confidence: **CONFIRMED-IN-USE** when the secret's variable is passed to a sink (signing call, `Authorization` header, fetch/axios, SDK init) in the same bundle, else **CANDIDATE**
-- Secrets always redacted (prefix + masked tail); full value never printed
+- Secrets always redacted (prefix + masked tail); full value never printed — including other secrets sitting on an evidence line and values cut by the 160-char evidence truncation
 - Human report or `--json`; exit codes `0` clean, `1` findings, `2` error
 - Local file mode for offline bundle analysis
 - HTTPS fetching uses `curl` when available (zero-dependency binary ships no TLS); plain HTTP works natively

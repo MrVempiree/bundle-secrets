@@ -86,6 +86,48 @@ fn usage_evidence(lines: &[&str], var: Option<&str>, value: &str, own_line: usiz
     None
 }
 
+/// Mask every known secret value in an evidence line, not just the finding's
+/// own value. An evidence line can carry a second secret (e.g. a Bearer
+/// token next to the variable whose use is being shown), and evidence is
+/// truncated to 160 chars, so a secret crossing that boundary would leak
+/// its visible prefix. Bearer tokens are masked even when too short to be
+/// findings of their own. The README promise is that a full secret value
+/// is never printed; this keeps that true for evidence too.
+fn sanitize_evidence(evidence: &str, raw_values: &[String]) -> String {
+    let mut s = evidence.to_string();
+    let mut raws: Vec<&String> = raw_values.iter().filter(|v| v.len() > 4).collect();
+    raws.sort_by_key(|v| std::cmp::Reverse(v.len()));
+    for raw in raws {
+        s = s.replace(raw.as_str(), &redact(raw));
+        // Partial value left at the truncation boundary: the evidence ends
+        // with a prefix of the secret longer than the 4 chars redact keeps.
+        for k in (5..raw.len()).rev() {
+            if let Some(prefix) = raw.get(..k) {
+                if s.ends_with(prefix) {
+                    s.truncate(s.len() - k);
+                    s.push_str(&redact(raw));
+                    break;
+                }
+            }
+        }
+    }
+    // Mask any remaining Bearer token, finding or not.
+    let mut from = 0;
+    while let Some(pos) = s[from..].to_ascii_lowercase().find("bearer ") {
+        let start = from + pos + 7;
+        let tok = token_at(&s, start, 200).to_string();
+        if tok.len() > 4 {
+            let masked = redact(&tok);
+            s.replace_range(start..start + tok.len(), &masked);
+            from = start + masked.len();
+        } else {
+            from = start + tok.len().max(1);
+        }
+        if from >= s.len() { break; }
+    }
+    s
+}
+
 /// Scan one bundle's text. `name` is the bundle URL/path for reporting.
 pub fn scan_bundle(name: &str, text: &str) -> Vec<Finding> {
     let lines: Vec<&str> = text.lines().collect();
@@ -154,6 +196,9 @@ pub fn scan_bundle(name: &str, text: &str) -> Vec<Finding> {
                 }
             }
         }
+    }
+    for f in &mut out {
+        f.evidence = sanitize_evidence(&f.evidence, &seen);
     }
     out
 }
